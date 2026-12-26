@@ -1,0 +1,26 @@
+[package]
+name = "glance-tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "glance"
+path = "src/main.rs"
+
+[dependencies]
+glance-core = { path = "../glance-core" }
+glance-data = { path = "../glance-data" }
+glance-att = { path = "../glance-att", features = ["suona"] }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+ratatui = { version = "0.30", default-features = false, features = ["std", "crossterm", "layout-cache"] }
+linux-keyutils = { version = "0.2", features = ["std"] }
+zeroize = "1.9.2"
+rpassword = "7"
+
+[dev-dependencies]
+tempfile = "3"

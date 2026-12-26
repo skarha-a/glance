@@ -1,0 +1,21 @@
+[package]
+name = "glance-att"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Uscita audio del PC; su Android i campioni li prende l'app.
+suona = ["rodio/playback"]
+
+[dependencies]
+glance-core = { path = "../glance-core" }
+glance-data = { path = "../glance-data" }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rodio = { version = "0.23", default-features = false, features = ["flac", "mp3", "mp4", "vorbis", "wav"] }
+
+[dev-dependencies]
+tempfile = "3"

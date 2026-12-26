@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/glance-core", "crates/glance-data", "crates/glance-att", "crates/glance-tracker", "crates/glance-tui", "crates/glance-android"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[profile.release]
+lto = "thin"
+# Niente tabella dei simboli nei binari (libreria nell'APK, tracker): più piccoli, stesso codice.
+strip = true

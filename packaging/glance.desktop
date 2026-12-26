@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Glance
+GenericName=Dashboard
+Comment=Terminal dashboard: graphs, personal values and diary
+Comment[it]=Dashboard da terminale: grafici, valori personali e diario
+Exec=glance
+Icon=glance
+Terminal=true
+Categories=Utility;
+Keywords=dashboard;grafici;valori;diario;anki;sonno;hrv;terminale;tui;

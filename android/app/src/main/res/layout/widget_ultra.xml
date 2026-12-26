@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ultracompatto: una riga del launcher (43dp). Nome a sinistra, controlli a destra. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="4dp">
+    <TextView android:id="@+id/name" style="@style/WText" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+    <include android:id="@+id/controls" layout="@layout/widget_controls" />
+</LinearLayout>

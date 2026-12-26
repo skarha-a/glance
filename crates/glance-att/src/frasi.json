@@ -1,0 +1,50 @@
+{
+  "respiro-inizio": {
+    "it": ["Inspira dal naso quando il suono sale, ed espira lentamente quando scende. Senza sforzarti."],
+    "en": ["Breathe in through the nose as the sound rises. Breathe out slowly as it falls. No effort."]
+  },
+  "respiro-fine": {
+    "it": ["Bene. Ora lascia che il respiro torni naturale."],
+    "en": ["Good. Now let your breathing return to normal."]
+  },
+  "comodo": {
+    "it": ["Mettiti in una posizione comoda.", "Siediti comodamente, con la schiena dritta ma rilassata."],
+    "en": ["Find a comfortable position.", "Sit comfortably, with your back straight but relaxed."]
+  },
+  "profondi": {
+    "it": ["Fai qualche respiro profondo. Inspira dal naso, espira dalla bocca.", "Comincia con qualche respiro lento e profondo. Inspira dal naso, ed espira dalla bocca."],
+    "en": ["Take a few deep breaths. In through the nose, out through the mouth.", "Begin with a few slow, deep breaths. In through the nose, and out through the mouth."]
+  },
+  "occhi": {
+    "it": ["Ora chiudi gli occhi, e lascia che il respiro torni al suo ritmo naturale.", "Chiudi gli occhi. Non serve controllare il respiro."],
+    "en": ["Now close your eyes, and let the breath return to its own rhythm.", "Close your eyes. There is no need to control the breath."]
+  },
+  "peso": {
+    "it": ["Senti il peso del corpo, e i punti in cui è appoggiato.", "Ascolta i suoni intorno a te, senza seguirli."],
+    "en": ["Feel the weight of your body, and the places where it rests.", "Listen to the sounds around you, without following them."]
+  },
+  "corpo": {
+    "it": ["Porta l'attenzione al corpo, lentamente, dalla testa ai piedi. Osserva come si sente, senza cambiare nulla.", "Percorri il corpo con l'attenzione, dalla testa ai piedi. Nota dove c'è tensione, e dove invece è rilassato."],
+    "en": ["Move your attention slowly through the body, from head to toe. Notice how it feels, without changing anything.", "Go through the body, from head to toe. Notice where there is tension, and where it is relaxed."]
+  },
+  "respiro": {
+    "it": ["Porta l'attenzione al respiro, nel punto in cui lo senti meglio.", "Ora segui il respiro. L'aria che entra, e l'aria che esce."],
+    "en": ["Bring your attention to the breath, wherever you feel it best.", "Now follow the breath. The air coming in, and the air going out."]
+  },
+  "promemoria": {
+    "it": ["Se la mente ha iniziato a divagare, non fa niente. Riporta l'attenzione al respiro.", "A cosa stai pensando, adesso? Riporta l'attenzione al respiro.", "Se arriva un pensiero, lascialo passare, e torna a seguire il respiro.", "Un respiro alla volta.", "Distrarsi è normale. L'esercizio è accorgersene, e ricominciare.", "Segui solo questo respiro."],
+    "en": ["If the mind has wandered, that's fine. Bring your attention back to the breath.", "What are you thinking about now? Bring your attention back to the breath.", "If a thought comes, let it pass, and go back to following the breath.", "One breath at a time.", "Getting distracted is normal. The exercise is noticing it, and starting again.", "Just follow this breath."]
+  },
+  "libera": {
+    "it": ["Ora smetti di seguire il respiro. Lascia la mente libera di fare quello che vuole.", "Per qualche momento non devi fare niente. Lascia la mente libera."],
+    "en": ["Now stop following the breath. Let the mind do whatever it wants.", "For a few moments, there is nothing to do. Let the mind be free."]
+  },
+  "torna": {
+    "it": ["Torna a sentire il corpo, e i suoni intorno a te.", "Riporta l'attenzione al corpo, e al luogo in cui ti trovi."],
+    "en": ["Come back to the feeling of the body, and the sounds around you.", "Bring your attention back to the body, and to the place you are in."]
+  },
+  "apri": {
+    "it": ["Quando vuoi, apri gli occhi.", "Con calma, apri gli occhi."],
+    "en": ["When you are ready, open your eyes.", "Take your time, and open your eyes."]
+  }
+}

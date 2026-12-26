@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- generato da icon/make_icon.py -->
+<resources>
+    <color name="ic_bg_macrofalco_light">#F7F7F8</color>
+    <color name="ic_bg_darkly">#222222</color>
+    <color name="ic_bg_dracula">#282A36</color>
+    <color name="ic_bg_alucard">#FFFBEB</color>
+    <color name="ic_bg_monokai">#272822</color>
+    <color name="ic_bg_monokai_pro">#2D2A2E</color>
+    <color name="ic_bg_one_dark">#282C34</color>
+    <color name="ic_bg_one_light">#FAFAFA</color>
+    <color name="ic_bg_solarized_dark">#002B36</color>
+    <color name="ic_bg_solarized_light">#FDF6E3</color>
+    <color name="ic_bg_gruvbox_dark">#282828</color>
+    <color name="ic_bg_gruvbox_light">#FBF1C7</color>
+    <color name="ic_bg_nord">#2E3440</color>
+    <color name="ic_bg_tokyo_night">#1A1B26</color>
+    <color name="ic_bg_tokyo_night_storm">#24283B</color>
+    <color name="ic_bg_tokyo_night_day">#E1E2E7</color>
+    <color name="ic_bg_catppuccin_latte">#EFF1F5</color>
+    <color name="ic_bg_catppuccin_frappe">#303446</color>
+    <color name="ic_bg_catppuccin_macchiato">#24273A</color>
+    <color name="ic_bg_catppuccin_mocha">#1E1E2E</color>
+    <color name="ic_bg_github_dark">#0D1117</color>
+    <color name="ic_bg_github_light">#FFFFFF</color>
+    <color name="ic_bg_material_darker">#212121</color>
+    <color name="ic_bg_material_palenight">#292D3E</color>
+    <color name="ic_bg_ayu_dark">#0B0E14</color>
+    <color name="ic_bg_ayu_mirage">#1F2430</color>
+    <color name="ic_bg_ayu_light">#FCFCFC</color>
+    <color name="ic_bg_night_owl">#011627</color>
+    <color name="ic_bg_light_owl">#FBFBFB</color>
+    <color name="ic_bg_cobalt2">#193549</color>
+    <color name="ic_bg_everforest_dark">#2D353B</color>
+    <color name="ic_bg_everforest_light">#FDF6E3</color>
+    <color name="ic_bg_rose_pine">#191724</color>
+    <color name="ic_bg_rose_pine_moon">#232136</color>
+    <color name="ic_bg_rose_pine_dawn">#FAF4ED</color>
+    <color name="ic_bg_kanagawa">#1F1F28</color>
+    <color name="ic_bg_tomorrow_night">#1D1F21</color>
+    <color name="ic_bg_synthwave_84">#262335</color>
+    <color name="ic_bg_shades_of_purple">#2D2B55</color>
+    <color name="ic_bg_zenburn">#3F3F3F</color>
+</resources>

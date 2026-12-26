@@ -1,0 +1,14 @@
+[Unit]
+Description=Glance: tracciamento dell'uso del PC
+PartOf=graphical-session.target
+After=graphical-session.target plasma-kwin_wayland.service
+
+[Service]
+ExecStart=%h/.local/bin/glance-tracker run
+Restart=on-failure
+RestartSec=10
+# Il tracker scrive solo nella cartella di Glance e in ~/.local/share/glance.
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

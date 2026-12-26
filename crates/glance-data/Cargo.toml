@@ -1,0 +1,18 @@
+[package]
+name = "glance-data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glance-core = { path = "../glance-core" }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "3"
+# Solo per l'esempio aggiorna_def (password senza eco, come glance-tracker).
+rpassword = "7"

@@ -1,0 +1,22 @@
+[package]
+name = "glance-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+glance-core = { path = "../glance-core" }
+glance-data = { path = "../glance-data" }
+glance-att = { path = "../glance-att" }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+hex = "0.4"
+jni = { version = "0.21", default-features = false }
+serde = "1"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
