@@ -24,6 +24,9 @@ object Nucleo {
     /** Grafici condivisi con il PC: JSON {format:1,updated,on,charts:[{id,name,metrics}]}, "" se non ce ne sono. */
     external fun grafici(root: String): String
     external fun salvaGrafici(root: String, device: String, json: String): String
+    /** Main Quest: JSON {format:1,updated,name,unit,steps}, {"error":…} se non si legge, "" a vault bloccato. */
+    external fun quest(root: String): String
+    external fun salvaQuest(root: String, device: String, json: String): String
     /** Attention training (crates/glance-android/src/esercizi.rs): categorie [{id,it,en,kinds,low,high}]. */
     external fun attSuoni(root: String): String
     /** Impostazioni complete e dentro i limiti ("" = quelle di partenza). */

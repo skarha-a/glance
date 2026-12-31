@@ -4,7 +4,7 @@
 use anyhow::{Result, ensure};
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use glance_core::Vault;
-use glance_data::{att, calm, charts, custom, events, pc, pvt, unlocks};
+use glance_data::{att, calm, charts, custom, events, pc, pvt, quest, unlocks};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -187,6 +187,16 @@ fn main() -> Result<()> {
         chart("c2", "Sleep and HRV", &["gb.sleep", "gb.hrv"]),
         chart("c3", "Screens", &["pc.good", "pc.bad", "phone.unlocks"]),
     ] })?;
+    let mut main = quest::Quest { updated: 1, name: "Become an astronomer".into(), unit: "credits".into(), ..quest::Quest::new() };
+    for (i, (group, name, weight, days, result)) in [
+        ("Year 1", "Calculus", 9.0, 820, "27"), ("Year 1", "Mechanics", 9.0, 760, "25"), ("Year 1", "Programming", 6.0, 700, "30"), ("Year 1", "Chemistry", 6.0, 655, "24"),
+        ("Year 2", "Linear algebra", 6.0, 500, "28"), ("Year 2", "Electromagnetism", 9.0, 410, "26"), ("Year 2", "Optics", 6.0, 330, "29"), ("Year 2", "Statistics", 6.0, 0, ""),
+        ("Year 3", "Observatory lab", 12.0, 140, "30L"), ("Year 3", "Stellar physics", 9.0, -24, ""), ("Year 3", "Cosmology", 9.0, -75, ""), ("Year 3", "Thesis", 15.0, 0, ""),
+    ].into_iter().enumerate() {
+        let date = if days >= 0 { today - Days::new(days as u64) } else { today + Days::new(-days as u64) };
+        main.steps.push(quest::Step { id: format!("t{i}"), name: name.into(), group: group.into(), weight, done: days > 0, date: (days != 0).then_some(date), result: result.into() });
+    }
+    quest::save(&vault, &pk, desk, &main)?;
     println!("{}: password \"{PASSWORD}\"", base.display());
     Ok(())
 }

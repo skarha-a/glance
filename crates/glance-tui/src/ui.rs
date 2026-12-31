@@ -62,6 +62,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     header(f, app, at(area, 1, 0, area.width - 2, 1));
     let body = at(area, 1, 2, area.width - 2, area.height - 4);
     match app.tab {
+        Tab::Quest if app.lock == Lock::Open => crate::quest::draw(f, app, body),
         Tab::Today => today(f, app, body),
         Tab::Charts => charts(f, app, body),
         Tab::Values if app.lock == Lock::Open => values(f, app, body),
@@ -73,15 +74,18 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     match app.lock {
         Lock::Asking | Lock::Opening => password(f, app, area),
         _ if app.help => help(f, app, area),
+        _ if app.quest.form.is_some() => crate::quest::draw_form(f, app, area),
         _ if app.naming.is_some() => naming(f, app, area),
         _ => {}
     }
 }
 
 fn header(f: &mut Frame, app: &mut App, a: Rect) {
-    let mut x = put(f, app, a, 0, 0, "glance".fg(ACCENT).bold(), None) + 2;
+    // Quando lo spazio è poco vanno via il nome del programma e gli spazi fra le schede, poi mezzo nome della prima.
+    let wide = a.width >= 124;
+    let mut x = if wide { put(f, app, a, 0, 0, "glance".fg(ACCENT).bold(), None) + 2 } else { 0 };
     for (t, _) in Tab::ALL {
-        let name = t.name();
+        let name = if t == Tab::Quest && a.width < 74 { "Main" } else { t.name() };
         // La prima lettera è il tasto.
         let st = if app.tab == t { chosen() } else { Style::new() };
         let from = x;
@@ -89,16 +93,19 @@ fn header(f: &mut Frame, app: &mut App, a: Rect) {
         x = put(f, app, a, x, 0, Span::styled(&name[..1], st.add_modifier(Modifier::UNDERLINED)), None);
         x = put(f, app, a, x, 0, Span::styled(format!("{} ", &name[1..]), st), None);
         app.hits.push((at(a, from, 0, x - from, 1), Act::Tab(t)));
-        x += 1;
+        x += u16::from(wide);
     }
     let tabs = x;
     let mut x = a.width - 11;
-    put(f, app, a, x, 0, Span::styled(t!(" IT ", " EN "), dim()), Some(Act::Language));
+    if tabs <= x {
+        put(f, app, a, x, 0, Span::styled(t!(" IT ", " EN "), dim()), Some(Act::Language));
+    }
     x += 4;
     put(f, app, a, x, 0, " ? ".into(), Some(Act::Help));
     put(f, app, a, x + 4, 0, " ✕ ".into(), Some(Act::Quit));
-    if matches!(app.tab, Tab::Today | Tab::Charts) && a.width >= 88 {
-        x -= 4 + Period::ALL.iter().map(|p| p.label().len() as u16 + 2).sum::<u16>() + 1;
+    let periods = 4 + Period::ALL.iter().map(|p| p.label().len() as u16 + 2).sum::<u16>() + 1;
+    if matches!(app.tab, Tab::Today | Tab::Charts) && tabs + periods <= x {
+        x -= periods;
         // Fra le schede e i periodi, un numero (che è anche il tasto) per ogni grafico del telefono.
         let mut n = tabs + 1;
         for i in 0..app.shared().len().min(9) {
@@ -122,6 +129,7 @@ fn footer(f: &mut Frame, app: &mut App, a: Rect) {
     }
     let keys = match app.tab {
         _ if app.searching => t!("scrivi per cercare · invio conferma · esc annulla", "type to search · enter confirm · esc cancel"),
+        Tab::Quest => t!("frecce scegli · spazio fatta · invio modifica · n nuova · , . sposta · canc elimina · u annulla · i nome · ? aiuto", "arrows select · space done · enter edit · n new · , . move · del delete · u undo · i name · ? help"),
         Tab::Today => t!("↑↓ scegli · ←→ giorno · +/− periodo · g modifica · n nuovo · t nome · ? aiuto · q esci", "↑↓ select · ←→ day · +/− period · g edit · n new · t name · ? help · q quit"),
         Tab::Charts => t!("1–9 grafico · t nome · ↑↓ scegli · spazio mette/toglie · ←→ giorno · / cerca · f in Oggi · c svuota · ? aiuto", "1–9 graph · t rename · ↑↓ select · space add/remove · ←→ day · / search · f in Overview · c clear · ? help"),
         Tab::Values => t!("↑↓ metrica · ←→ valore · numeri · invio salva · canc toglie · pag↑↓ giorno · u annulla", "↑↓ metric · ←→ value · digits · enter save · del remove · pg↑↓ day · u undo"),
@@ -574,7 +582,7 @@ fn emotion_color(path: &str) -> Color {
 
 // ---------------------------------------------------------------- finestre
 
-fn window_box(f: &mut Frame, app: &mut App, a: Rect, w: u16, h: u16, title: &str) -> Rect {
+pub fn window_box(f: &mut Frame, app: &mut App, a: Rect, w: u16, h: u16, title: &str) -> Rect {
     let (w, h) = (w.min(a.width), h.min(a.height));
     let r = Rect::new(a.x + (a.width - w) / 2, a.y + (a.height - h) / 2, w, h);
     f.render_widget(Clear, r);
@@ -616,8 +624,8 @@ fn naming(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 fn help(f: &mut Frame, app: &mut App, area: Rect) {
-    let keys: [(&str, &str); 25] = [
-        ("o g v d e, tab", t!("cambia scheda", "switch tab")),
+    let keys: [(&str, &str); 27] = [
+        ("m o g v d e, tab", t!("cambia scheda", "switch tab")),
         ("+ −", t!("periodo più lungo / più corto", "longer / shorter period")),
         ("r", t!("rilegge i dati (lo fa da sola ogni minuto)", "reload the data (automatic every minute)")),
         ("p", t!("apre il vault (resta aperto fino allo spegnimento)", "open the vault (stays open until shutdown)")),
@@ -625,6 +633,8 @@ fn help(f: &mut Frame, app: &mut App, area: Rect) {
         ("F2", t!("lingua: italiano / inglese", "language: English / Italian")),
         ("q, ctrl+c", t!("esce", "quit")),
         ("", ""),
+        ("Main Quest", t!("frecce scegli, spazio = fatta / da fare, invio = modifica", "arrows select, space = done / to do, enter = edit")),
+        ("", t!("n nuova, canc elimina, , . sposta, u annulla, i nome e unità", "n new, del delete, , . move, u undo, i name and unit")),
         (t!("Oggi", "Overview"), t!("↑↓ riquadro, ←→ giorno, g o invio = modifica il grafico", "↑↓ tile, ←→ day, g or enter = edit the graph")),
         ("", t!("n = nuovo grafico, t = cambia nome, canc = elimina", "n = new graph, t = rename, del = delete")),
         (t!("Grafici", "Graphs"), t!("↑↓ scegli, spazio = mette/toglie o apre la categoria", "↑↓ select, space = add/remove or open the group")),
@@ -638,7 +648,7 @@ fn help(f: &mut Frame, app: &mut App, area: Rect) {
         (t!("Esercizi", "Exercises"), t!("invio inizia, spazio pausa (o sempre/mai/a caso)", "enter start, space pause (or always/never/random)")),
         ("", t!("1 2 3 = attention training, respiro lento, meditazione", "1 2 3 = attention training, slow breathing, meditation")),
         ("", t!("a ascolta la categoria, esc ferma, +/− volume", "a listen to the category, esc stop, +/− volume")),
-        ("", t!("m mappa: clic o invio e frecce = posto, canc = a caso", "m map: click or enter and arrows = place, del = random")),
+        ("", t!("m mappa (non Main Quest): clic, invio e frecce = posto, canc = a caso", "m map (not Main Quest): click, enter and arrows = place, del = random")),
         ("", ""),
         ("Mouse", t!("clic su tutto, rotella per scorrere", "click anything, wheel to scroll")),
         ("", t!("trascina sul grafico per scegliere il giorno", "drag on the graph to pick a day")),

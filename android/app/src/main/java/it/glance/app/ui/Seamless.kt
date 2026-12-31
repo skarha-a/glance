@@ -2,6 +2,9 @@ package it.glance.app.ui
 
 import it.glance.app.tr
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -98,6 +101,9 @@ fun BoxScope.SeamlessBar(
     title: (String) -> String? = { null },
     onBack: (() -> Unit)? = null,
     rows: @Composable ColumnScope.(String) -> Unit,
+    /** Seconda riga, sopra quella dei pulsanti: compare e sparisce con la scheda a cui serve. */
+    extraVisible: Boolean = false,
+    extra: @Composable () -> Unit = {},
     buttons: @Composable RowScope.() -> Unit,
 ) {
     val c = GlTheme.colors
@@ -150,6 +156,11 @@ fun BoxScope.SeamlessBar(
                     }
                 }
             }
+            AnimatedVisibility(
+                extraVisible,
+                enter = fadeIn(tween(180, delayMillis = 60)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = 420f), expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(100)) + shrinkVertically(spring(dampingRatio = 1f, stiffness = 520f), shrinkTowards = Alignment.Bottom),
+            ) { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) { extra() } }
             Row(Modifier.fillMaxWidth().height(Bar.height).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
         }
     }

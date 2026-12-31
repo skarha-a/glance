@@ -105,7 +105,7 @@ fun Period.text(): String = if (!L.en) label else when (this) {
 }
 
 /**
- * Tre schede (grafici, esercizi, valori) e la barra seamless. La scheda dei grafici mostra solo
+ * Quattro schede (Main Quest, grafici, esercizi, valori) e la barra seamless. La scheda dei grafici mostra solo
  * grafici combinati con un nome; tenendo premuto un grafico si scelgono le sue metriche.
  */
 @Composable
@@ -125,17 +125,17 @@ fun Dashboard(state: GlanceState, prefs: DashPrefs, themePrefs: ThemePrefs) {
     prefs.publish = { state.saveCharts(it) }
     LaunchedEffect(state.sharedCharts) { prefs.adopt(state.sharedCharts) }
 
-    // Tre schede: 0 = grafici, 1 = esercizi, 2 = valori manuali. Si passa con la barra o scorrendo.
-    val pager = rememberPagerState { 3 }
+    // Si passa da una scheda all'altra con la barra o scorrendo.
+    val pager = rememberPagerState { 4 }
     var exercisesHome by remember { mutableIntStateOf(0) }
     val onOpen: (String) -> Unit = { key ->
         when (key) {
-            "tab:values" -> { open = null; scope.launch { pager.animateScrollToPage(2) } }
-            "tab:exercises" -> { open = null; scope.launch { pager.animateScrollToPage(1) } }
+            "tab:values" -> { open = null; scope.launch { pager.animateScrollToPage(VALUES) } }
+            "tab:exercises" -> { open = null; scope.launch { pager.animateScrollToPage(EXERCISES) } }
             "newchart" -> {
                 open = null
                 editing = prefs.addChart()
-                scope.launch { pager.animateScrollToPage(0) }
+                scope.launch { pager.animateScrollToPage(CHARTS) }
             }
             else -> open = key
         }
@@ -145,7 +145,7 @@ fun Dashboard(state: GlanceState, prefs: DashPrefs, themePrefs: ThemePrefs) {
     LaunchedEffect(pvt.openRequest) {
         val req = pvt.openRequest ?: return@LaunchedEffect
         pvt.openRequest = null
-        pager.scrollToPage(1)
+        pager.scrollToPage(EXERCISES)
         open = req
     }
     // Pagina aperta (PVT, batteria, "Ho sonno"): vault e righe di oggi; chiusa sul risultato: si torna alle scelte.
@@ -155,15 +155,16 @@ fun Dashboard(state: GlanceState, prefs: DashPrefs, themePrefs: ThemePrefs) {
     }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        // Le schede vicine si preparano solo dopo il primo disegno: l'avvio mostra subito i grafici.
+        // Le schede vicine si preparano solo dopo il primo disegno: l'avvio mostra subito la Main Quest.
         var warm by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); warm = true }
         // Durante il test nessun cambio di scheda.
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = if (warm) 1 else 0, userScrollEnabled = !pvt.running) { page ->
           CompositionLocalProvider(LocalPageActive provides (pager.currentPage == page && open == null)) {
             when (page) {
-                1 -> ExercisesPage(state, pager.currentPage == 1 && open == null, exercisesHome, onOpen)
-                2 -> ValuesPage(state, onOpen)
+                QUEST -> QuestPage(state, onOpen)
+                EXERCISES -> ExercisesPage(state, pager.currentPage == EXERCISES && open == null, exercisesHome, onOpen)
+                VALUES -> ValuesPage(state, onOpen)
                 else -> ChartsPage(state, prefs, editing, { editing = it }, onOpen)
             }
           }
@@ -182,29 +183,30 @@ fun Dashboard(state: GlanceState, prefs: DashPrefs, themePrefs: ThemePrefs) {
                     "settings/folder" -> FolderRows(state) { open = "settings" }
                     "settings/pccats", "pccats" -> PcCategoryRows(state)
                     "unlock" -> UnlockRows(state) { open = null }
-                    "add" -> AddRows(onOpen)
                     "event" -> EventRows(state) { open = null }
                     "newmetric" -> MetricSettingsRows(state, null) { open = null }
                     "pvt", "batteria", "sonno" -> PvtRows(pvt) { open = null }
                     else -> when {
+                        key.startsWith("quest:") -> QuestRows(state, key) { open = null }
                         key.startsWith("metric:") -> state.dataset?.custom?.firstOrNull { "metric:" + it.id == key }?.let { d -> MetricSettingsRows(state, d) { open = null } }
                         else -> state.events.firstOrNull { "del:" + it.rel == key }?.let { e -> DeleteEventRows(state, e) { open = null } }
                     }
                 }
             },
+            // Aggiungere si fa solo dalla scheda Valori: una seconda riga, che resta mentre si scrive quello che ha aperto.
+            extraVisible = pager.currentPage == VALUES && (open == null || open in ADDING),
+            extra = { AddRow(open) { key -> if (open == key) open = null else onOpen(key) } },
         ) {
             val tab = pager.currentPage
-            BarButton(GlIcons.Chart, tr("Grafici", "Charts"), tab == 0 && open == null) { open = null; scope.launch { pager.animateScrollToPage(0) } }
-            BarButton(GlIcons.Headphones, tr("Esercizi", "Exercises"), tab == 1 && open == null) {
+            BarButton(GlIcons.Flag, "Main Quest", tab == QUEST && open == null) { open = null; scope.launch { pager.animateScrollToPage(QUEST) } }
+            BarButton(GlIcons.Chart, tr("Grafici", "Charts"), tab == CHARTS && open == null) { open = null; scope.launch { pager.animateScrollToPage(CHARTS) } }
+            BarButton(GlIcons.Headphones, tr("Esercizi", "Exercises"), tab == EXERCISES && open == null) {
                 // Già sulla scheda: torna all'elenco degli esercizi.
-                if (tab == 1 && open == null) exercisesHome++
+                if (tab == EXERCISES && open == null) exercisesHome++
                 open = null
-                scope.launch { pager.animateScrollToPage(1) }
+                scope.launch { pager.animateScrollToPage(EXERCISES) }
             }
-            val adding = open == "add" || open == "event" || open == "newmetric"
-            // Ritoccare il pulsante acceso torna indietro di un passo: pagina → menu → chiuso.
-            BarButton(GlIcons.Add, tr("Aggiungi", "Add"), adding) { open = if (open == "add") null else "add" }
-            BarButton(GlIcons.Edit, tr("Valori", "Values"), tab == 2 && open == null) { open = null; scope.launch { pager.animateScrollToPage(2) } }
+            BarButton(GlIcons.Edit, tr("Valori", "Values"), tab == VALUES && open == null) { open = null; scope.launch { pager.animateScrollToPage(VALUES) } }
             val inSettings = open == "settings" || open?.startsWith("settings/") == true
             BarButton(GlIcons.Gear, tr("Impostazioni", "Settings"), inSettings) {
                 open = when {
@@ -222,11 +224,19 @@ fun Dashboard(state: GlanceState, prefs: DashPrefs, themePrefs: ThemePrefs) {
 /** La scheda è quella mostrata (e nessun pannello la copre): solo allora girano le animazioni a riposo. */
 val LocalPageActive = androidx.compose.runtime.compositionLocalOf { true }
 
-/** Un passo indietro nella barra: pagina delle impostazioni → impostazioni, Evento / Nuova metrica → menu +, il resto si chiude. */
+/** Posto delle schede. */
+private const val QUEST = 0
+private const val CHARTS = 1
+private const val EXERCISES = 2
+private const val VALUES = 3
+
+/** Pagine aperte dalla seconda riga della barra. */
+private val ADDING = listOf("event", "newmetric")
+
+/** Un passo indietro nella barra: pagina delle impostazioni → impostazioni, il resto si chiude. */
 private fun backFrom(open: String?): String? = when {
     open == null -> null
     open.startsWith("settings/") -> "settings"
-    open == "event" || open == "newmetric" -> "add"
     else -> null
 }
 
@@ -237,7 +247,9 @@ private fun titleOf(key: String): String? = when {
     key == "settings/password" -> tr("Cambia password", "Change password")
     key == "settings/folder" -> tr("Cartella", "Folder")
     key == "settings/pccats" || key == "pccats" -> tr("Tempo al PC: app e siti", "PC time: apps and sites")
-    key == "add" -> tr("Aggiungi", "Add")
+    key == "quest:setup" -> "Main Quest"
+    key.startsWith("quest:new") -> tr("Nuova tappa", "New step")
+    key.startsWith("quest:") -> tr("Tappa", "Step")
     key == "event" -> tr("Nuovo evento", "New event")
     key == "newmetric" -> tr("Nuova metrica", "New metric")
     key == "pvt" -> tr("Test PVT", "PVT test")
@@ -294,7 +306,7 @@ private fun ChartsPage(state: GlanceState, prefs: DashPrefs, editing: String?, o
             else -> {
                 if (state.locked) InfoField(tr("Dati del PC bloccati", "PC data locked"), tr("Tocca per inserire la password del vault", "Tap to enter the vault password"), onClick = { onOpen("unlock") })
                 ds.errors.forEach { e -> InfoField(tr("Sorgente non letta", "Source not read"), e) }
-                if (prefs.charts.isEmpty()) InfoField(tr("Nessun grafico", "No charts"), tr("Aggiungine uno con il + della barra", "Add one with the + in the bar"), onClick = { onOpen("newchart") })
+                if (prefs.charts.isEmpty()) InfoField(tr("Nessun grafico", "No charts"), tr("Tocca per aggiungerne uno", "Tap to add one"), onClick = { onOpen("newchart") })
                 prefs.charts.forEach { chart ->
                     ChartCard(chart, ds, state, prefs, period, from, today, editing == chart.id) { onEdit(if (editing == chart.id) null else chart.id) }
                 }

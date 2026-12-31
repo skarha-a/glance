@@ -6,12 +6,14 @@ use glance_core::{t, tf};
 use crate::config::{Prefs, Tracker};
 use crate::data::{Msg, Req, Snap};
 use crate::esercizi::{self, ExAct, Exercises};
+use crate::quest::{self, QAct};
 use crate::series::{Period, back, day_name, format_day};
 use chrono::{Days, NaiveDate};
 use glance_core::{PublicKey, Vault};
 use glance_data::Metric;
 use glance_data::charts::{self, Chart};
 use glance_data::custom::{self, Def, Value};
+use glance_data::quest::Quest;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use std::path::PathBuf;
@@ -27,6 +29,7 @@ const STATUS_FOR: Duration = Duration::from_secs(6);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
+    Quest,
     Today,
     Charts,
     Values,
@@ -35,12 +38,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [(Tab, char); 5] =
-        [(Tab::Today, 'o'), (Tab::Charts, 'g'), (Tab::Values, 'v'), (Tab::Diary, 'd'), (Tab::Exercises, 'e')];
+    pub const ALL: [(Tab, char); 6] =
+        [(Tab::Quest, 'm'), (Tab::Today, 'o'), (Tab::Charts, 'g'), (Tab::Values, 'v'), (Tab::Diary, 'd'), (Tab::Exercises, 'e')];
 
     /// Comincia con la lettera del tasto in tutte e due le lingue.
     pub fn name(self) -> &'static str {
         match self {
+            Tab::Quest => "Main Quest",
             Tab::Today => t!("Oggi", "Overview"),
             Tab::Charts => t!("Grafici", "Graphs"),
             Tab::Values => t!("Valori", "Values"),
@@ -96,6 +100,7 @@ pub enum Act {
     Remove(usize),
     Undo,
     Ex(ExAct),
+    Quest(QAct),
     /// Zona che copre quelle sotto senza fare niente.
     Nothing,
 }
@@ -184,6 +189,7 @@ pub struct App {
     undo: Option<Undo>,
     pub diary: usize,
     pub ex: Exercises,
+    pub quest: quest::State,
     pub help: bool,
     pub naming: Option<Naming>,
     /// Riquadro di cui si è chiesta l'eliminazione: un altro canc subito dopo la conferma.
@@ -201,8 +207,8 @@ impl App {
             base, tracker, prefs, save_prefs, tx, lock,
             request: 0, loading: false, last_load: Instant::now(),
             snap: None, password: String::new(), password_error: String::new(), pk: open,
-            tab: Tab::Today, tile: 0, row: 0, filter: String::new(), searching: false, cursor: None,
-            entry_back: 0, value: 0, pending: None, edit: None, undo: None, diary: 0, ex: Exercises::default(), help: false, naming: None, deleting: None, status: None, hits: vec![], quit: false,
+            tab: Tab::Quest, tile: 0, row: 0, filter: String::new(), searching: false, cursor: None,
+            entry_back: 0, value: 0, pending: None, edit: None, undo: None, diary: 0, ex: Exercises::default(), quest: Default::default(), help: false, naming: None, deleting: None, status: None, hits: vec![], quit: false,
         };
         a.ex.vault = a.base.join("glance");
         a.ex.sink = a.tracker.as_ref().map(|t| crate::registro::Sink { root: t.root.clone(), device: t.device.clone(), public_key: t.public_key.clone() });
@@ -253,6 +259,11 @@ impl App {
                     self.say(&tf!("non letto: {e}", "not read: {e}"), true);
                 }
                 let before = self.current();
+                // Appena letta, la quest parte dalla prossima tappa.
+                let fresh = self.snap.as_ref().is_none_or(|s| s.quest.is_none());
+                if let Some(i) = s.quest.as_ref().filter(|_| fresh).and_then(quest::next) {
+                    self.quest.sel = i;
+                }
                 self.snap = Some(*s);
                 self.keep_tile(before);
             }
@@ -418,6 +429,36 @@ impl App {
             }
             Err(e) => {
                 self.say(&tf!("grafico non salvato: {e}", "graph not saved: {e}"), true);
+                false
+            }
+        }
+    }
+
+    /// Scrive la Main Quest nel vault; si vede subito. Falso se non si è potuto.
+    pub fn save_quest(&mut self, mut q: Quest) -> bool {
+        let seen = self.snap.as_ref().and_then(|s| s.quest.as_ref()).map_or(0, |q| q.updated);
+        q.updated = quest_stamp(seen);
+        let known = self.snap.as_ref().map(|s| s.quest_stamp.clone()).unwrap_or_default();
+        let saved = self.writer().and_then(|(v, pk, dev)| {
+            let err = |e: anyhow::Error| format!("{e:#}");
+            // Cambiata intanto dal telefono: scrivere adesso cancellerebbe quella modifica.
+            if glance_data::quest::stamp(&v).map_err(err)? != known {
+                self.reload();
+                return Err(t!("è appena cambiata su un altro dispositivo, l'ho riletta: riprova", "it has just changed on another device and was read again: try once more").into());
+            }
+            glance_data::quest::save(&v, &pk, &dev, &q).map_err(err)?;
+            glance_data::quest::stamp(&v).map_err(err)
+        });
+        match saved {
+            Ok(stamp) => {
+                if let Some(s) = &mut self.snap {
+                    (s.quest, s.quest_stamp) = (Some(q), stamp);
+                }
+                self.reload();
+                true
+            }
+            Err(e) => {
+                self.say(&tf!("non salvato: {e}", "not saved: {e}"), true);
                 false
             }
         }
@@ -672,6 +713,7 @@ impl App {
         match a {
             Act::Nothing => {}
             Act::Ex(a) => esercizi::act(self, a, at),
+            Act::Quest(a) => quest::act(self, a, at),
             Act::Tab(t) => {
                 if t == Tab::Charts && self.tab != t {
                     self.filter.clear();
@@ -724,9 +766,11 @@ impl App {
                     self.loading = self.tx.send(Req::Lock(self.request)).is_ok();
                     self.lock = Lock::Skipped;
                     (self.pk, self.undo, self.pending, self.edit) = (None, None, None, None);
+                    self.quest.forget();
                     if let Some(s) = &mut self.snap {
                         s.defs.clear();
                         s.events.clear();
+                        s.quest = None;
                     }
                     self.say(t!("vault chiuso: la prossima volta servirà la password", "vault closed: the password will be needed next time"), false);
                 }
@@ -846,6 +890,7 @@ impl App {
     fn vertical(&mut self, by: isize) {
         let go = |cur: usize, len: usize, by: isize| cur.saturating_add_signed(by).min(len.saturating_sub(1));
         match self.tab {
+            Tab::Quest => drop(quest::vertical(self, by)),
             Tab::Today => self.tile = go(self.tile, self.tiles().len(), by),
             Tab::Charts => self.row = go(self.row, self.rows().len(), by),
             Tab::Values => self.select_value(go(self.value, self.defs().len(), by)),
@@ -871,6 +916,11 @@ impl App {
                     n.text = n.text.chars().take(MAX_NAME).collect();
                 }
             }
+            Event::Paste(s) if self.quest.form.is_some() => {
+                if let Some(f) = &mut self.quest.form {
+                    f.write(&s);
+                }
+            }
             Event::Mouse(m) => {
                 self.deleting = None;
                 let at = Position::new(m.column, m.row);
@@ -891,7 +941,7 @@ impl App {
     }
 
     fn modal(&self) -> bool {
-        self.help || self.naming.is_some() || matches!(self.lock, Lock::Asking | Lock::Opening)
+        self.help || self.naming.is_some() || self.quest.form.is_some() || matches!(self.lock, Lock::Asking | Lock::Opening)
     }
 
     fn on_key(&mut self, k: KeyEvent) {
@@ -935,6 +985,9 @@ impl App {
             }
             return;
         }
+        if self.quest.form.is_some() {
+            return quest::form_key(self, k);
+        }
         if self.searching {
             match k.code {
                 KeyCode::Esc => {
@@ -954,6 +1007,9 @@ impl App {
                 _ => {}
             }
             self.row = 0;
+            return;
+        }
+        if self.tab == Tab::Quest && self.lock == Lock::Open && quest::key(self, k.code) {
             return;
         }
         if self.tab == Tab::Values && self.value_key(k.code) {
@@ -1052,6 +1108,12 @@ impl App {
         }
         true
     }
+}
+
+/// Millisecondi di adesso, comunque oltre l'ultima modifica vista: vince sulle altre copie.
+pub fn quest_stamp(seen: i64) -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    now.max(seen + 1)
 }
 
 fn toggle(list: &mut Vec<String>, id: &str) {

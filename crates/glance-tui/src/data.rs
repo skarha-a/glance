@@ -4,7 +4,7 @@ use glance_core::tf;
 use crate::keys;
 use chrono::NaiveDate;
 use glance_core::{PublicKey, SecretKey, Vault};
-use glance_data::{Metric, charts, custom::Def, events};
+use glance_data::{Metric, charts, custom::Def, events, quest};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -16,6 +16,10 @@ pub struct Snap {
     pub events: Vec<events::Stored>,
     /// Grafici condivisi con il telefono, se l'opzione è accesa nell'app.
     pub charts: Option<charts::Doc>,
+    /// Main Quest (vuota se non c'è ancora); `None` a vault chiuso o se non si è potuta leggere: allora non si scrive.
+    pub quest: Option<quest::Quest>,
+    /// Impronta dei suoi file, presa prima di leggerli.
+    pub quest_stamp: Vec<(String, u64, std::time::SystemTime)>,
     pub errors: Vec<String>,
 }
 
@@ -62,7 +66,15 @@ pub fn load(base: &Path, sk: Option<&SecretKey>, today: NaiveDate) -> Snap {
         errors.push(tf!("Grafici: {e:#}", "Graphs: {e:#}"));
         None
     }));
-    Snap { today, metrics, defs: ds.custom, events, charts: charts.filter(|c| c.on && !c.charts.is_empty()), errors }
+    let quest_stamp = quest::stamp(&Vault::new(base.join("glance"))).unwrap_or_default();
+    let quest = sk.and_then(|sk| match quest::load(&Vault::new(base.join("glance")), sk) {
+        Ok(q) => Some(q.unwrap_or_else(quest::Quest::new)),
+        Err(e) => {
+            errors.push(format!("Main Quest: {e:#}"));
+            None
+        }
+    });
+    Snap { quest, quest_stamp, today, metrics, defs: ds.custom, events, charts: charts.filter(|c| c.on && !c.charts.is_empty()), errors }
 }
 
 /// `sk`: chiave già nota (vault aperto prima). `remember`: tiene la chiave nel portachiavi del kernel.

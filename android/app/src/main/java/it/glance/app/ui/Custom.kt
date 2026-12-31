@@ -74,12 +74,12 @@ import java.util.Locale
 
 private val dayFmt get() = DateTimeFormatter.ofPattern("EEE d MMM", it.glance.app.L.locale)
 
-/** Menu del pulsante +: Evento e Nuova metrica (i valori si inseriscono nella seconda scheda). */
+/** Seconda riga della barra nella scheda Valori: aggiungere un evento, una metrica o un grafico; [open] = quello aperto. */
 @Composable
-fun AddRows(onOpen: (String) -> Unit) {
+fun AddRow(open: String?, onOpen: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("event" to tr("Evento", "Event"), "newmetric" to tr("Nuova metrica", "New metric"), "newchart" to tr("Nuovo grafico", "New chart")).forEach { (key, label) ->
-            Field(Modifier.weight(1f), onClick = { onOpen(key) }) {
+            Field(Modifier.weight(1f), highlighted = open == key, onClick = { onOpen(key) }) {
                 BasicText(
                     label,
                     style = TextStyle(color = GlTheme.colors.onSurface),
@@ -102,7 +102,7 @@ private fun Double.plain(decimals: Int): String =
     if (this == Math.rint(this)) "%.0f".format(it.glance.app.L.locale, this) else "%.${decimals.coerceAtLeast(1)}f".format(it.glance.app.L.locale, this)
 
 /**
- * Seconda scheda: i valori manuali. In alto il giorno d'inserimento (oggi di default); sotto,
+ * Ultima scheda: i valori manuali. In alto il giorno d'inserimento (oggi di default); sotto,
  * una sezione per metrica con l'input adatto al tipo. Le metriche "del giorno prima"
  * salvano il valore sul giorno precedente e lo dicono.
  */
@@ -160,19 +160,17 @@ fun ValuesPage(state: GlanceState, onOpen: (String) -> Unit) {
                     }
                 }
                 DateRow(day) { chosen = pickDay(it, today) }
-                if (defs.isEmpty()) InfoField(tr("Nessuna metrica", "No metrics"), "Creane una con «Nuova metrica»")
+                if (defs.isEmpty()) InfoField(tr("Nessuna metrica", "No metrics"), tr("Creane una con «Nuova metrica» nella barra", "Create one with «New metric» in the bar"))
                 // Per categoria (in ordine di creazione), "Personali" in fondo; il titolo solo se ce n'è più d'una.
                 val groups = groupedByCategory(defs)
                 groups.forEach { (g, list) ->
                     if (groups.size > 1) Text(groupLabel(g), color = c.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
                     list.forEach { d -> MetricInput(state, d, day, onOpen) }
                 }
-                Field(Modifier.fillMaxWidth(), highlighted = true, onClick = { onOpen("newmetric") }) {
-                    Text(tr("Nuova metrica", "New metric"), color = c.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-                }
             }
         }
-        Spacer(Modifier.navigationBarsPadding().height(Bar.height + Bar.bottom + 24.dp))
+        // La barra qui ha una riga in più.
+        Spacer(Modifier.navigationBarsPadding().height(Bar.height + Bar.field + Bar.bottom + 32.dp))
     }
 }
 

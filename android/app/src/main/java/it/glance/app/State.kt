@@ -28,6 +28,7 @@ class GlanceState(private val app: Context) {
         app.getSharedPreferences("glance", Context.MODE_PRIVATE).edit().putString("base", path.trimEnd('/')).apply()
         base = baseOf(app)
         withContext(Dispatchers.IO) { Nucleo.blocca() }
+        quest = null
         refresh()
     }
 
@@ -65,6 +66,63 @@ class GlanceState(private val app: Context) {
     /** Grafici condivisi con il PC, come scritti nel vault ("" = non ce ne sono). */
     var sharedCharts by mutableStateOf("")
         private set
+
+    /** Main Quest; null a vault bloccato, prima della lettura o se non si è potuta leggere ([questError]): allora non si scrive. */
+    var quest by mutableStateOf<Quest?>(null)
+        private set
+    var questError by mutableStateOf<String?>(null)
+        private set
+
+    /** Modifiche alla Main Quest non ancora scritte: intanto quella letta dal vault non prende il posto di quella mostrata. */
+    private var questPending = 0
+
+    /**
+     * Cambia la Main Quest: si vede subito, si scrive in sottofondo, una modifica alla volta. [f] si riapplica alla versione
+     * del vault in quel momento: quella mostrata può essere vecchia (cache all'avvio, file appena arrivato dal PC).
+     */
+    fun editQuest(f: (Quest) -> Quest) {
+        quest = f(quest ?: return)
+        questPending++
+        writes.launch {
+            var disk: Quest? = null
+            val result = runCatching {
+                openVault()
+                val base = parseQuest(Nucleo.quest(root)).getOrThrow() ?: error(tr("vault bloccato", "vault locked"))
+                disk = base
+                val new = f(base).copy(updated = maxOf(System.currentTimeMillis(), base.updated + 1))
+                val err = Nucleo.salvaQuest(root, deviceId(), new.toJson())
+                if (err.isNotEmpty()) error(err)
+                new
+            }
+            withContext(Dispatchers.Main) {
+                questPending--
+                // Con altre modifiche in coda lo schermo è già più avanti.
+                if (questPending == 0) (result.getOrNull() ?: disk)?.let { quest = it }
+                result.exceptionOrNull()?.let {
+                    android.widget.Toast.makeText(app, tr("Non salvata: ", "Not saved: ") + it.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** Quella letta prende il posto di quella mostrata, salvo che qui se ne sia appena scritta una più nuova. */
+    private fun adoptQuest(json: String) {
+        if (questPending > 0) return
+        val read = parseQuest(json)
+        questError = read.exceptionOrNull()?.message
+        val q = read.getOrNull()
+        if (q == null || q.updated >= (quest?.updated ?: 0)) quest = q
+    }
+
+    /** Apre il vault con la chiave salvata nel Keystore, se non è già aperto (bloccante). */
+    private fun openVault() {
+        if (!Nucleo.haVault(root) || Nucleo.aperto()) return
+        val id = Nucleo.idVault(root)
+        Chiavi.carica(app, id)?.let { k ->
+            // Chiave di un altro vault (ricreato): la si dimentica, si richiederà la password.
+            if (Nucleo.apriConChiave(root, k).isNotEmpty()) Chiavi.dimentica(app, id)
+        }
+    }
 
     private val writes = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
@@ -122,6 +180,7 @@ class GlanceState(private val app: Context) {
     /** JSON delle metriche e degli eventi mostrati: se la rilettura dà gli stessi, lo schermo non si tocca. */
     private var shownJson = ""
     private var shownEvents = ""
+    private var shownQuest = ""
 
     /** Il JSON senza i tempi di lettura (cambiano sempre, non sono dati). */
     private fun dataPart(json: String) = json.substringBeforeLast(",\"timings\"")
@@ -130,7 +189,7 @@ class GlanceState(private val app: Context) {
     private val cacheFile get() = java.io.File(app.filesDir, "ultimi-dati-2.bin")
 
     /** Dati dell'ultima volta letti dalla cache cifrata: (metriche, eventi, JSON per il confronto). */
-    class Cached(val ds: Dataset, val events: List<GlEvent>, val json: String, val eventsJson: String)
+    class Cached(val ds: Dataset, val events: List<GlEvent>, val json: String, val eventsJson: String, val questJson: String)
 
     /** Legge e decifra la cache (bloccante: va chiamata fuori dal thread principale). */
     fun readCache(): Cached? = runCatching {
@@ -138,7 +197,7 @@ class GlanceState(private val app: Context) {
         val o = JSONObject(String(plain))
         val m = o.getString("m")
         val e = o.getString("e")
-        Cached(parseDataset(m), parseEvents(e), dataPart(m), e)
+        Cached(parseDataset(m), parseEvents(e), dataPart(m), e, o.optString("q"))
     }.getOrNull()
 
     /** Mostra i dati della cache, se non c'è già qualcosa di più nuovo. */
@@ -148,6 +207,8 @@ class GlanceState(private val app: Context) {
         events = c.events
         shownJson = c.json
         shownEvents = c.eventsJson
+        shownQuest = c.questJson
+        if (quest == null && c.questJson.isNotEmpty()) adoptQuest(c.questJson)
     }
 
     /** All'avvio: mostra subito i dati dell'ultima volta (se ci sono), prima della lettura completa. */
@@ -156,9 +217,9 @@ class GlanceState(private val app: Context) {
         applyCache(withContext(Dispatchers.IO) { readCache() })
     }
 
-    private fun saveCache(metricsJson: String, eventsJson: String) {
+    private fun saveCache(metricsJson: String, eventsJson: String, questJson: String) {
         runCatching {
-            val plain = JSONObject().put("m", metricsJson).put("e", eventsJson).toString().toByteArray()
+            val plain = JSONObject().put("m", metricsJson).put("e", eventsJson).put("q", questJson).toString().toByteArray()
             Chiavi.sigilla(app, plain)?.let { cacheFile.writeBytes(it) }
             java.io.File(app.filesDir, "ultimi-dati.bin").delete()
         }
@@ -191,15 +252,13 @@ class GlanceState(private val app: Context) {
     suspend fun refresh() {
         loading = true
         val sig = withContext(Dispatchers.IO) { signature() }
+        var questJson = ""
         val (ds, lk, ev) = withContext(Dispatchers.IO) {
             val has = Nucleo.haVault(root)
-            if (has && !Nucleo.aperto()) {
-                val id = Nucleo.idVault(root)
-                Chiavi.carica(app, id)?.let { k ->
-                    // Chiave di un altro vault (ricreato): la si dimentica, si richiederà la password.
-                    if (Nucleo.apriConChiave(root, k).isNotEmpty()) Chiavi.dimentica(app, id)
-                }
-            }
+            openVault()
+            // Prima di tutto la Main Quest: è la prima scheda ed è un file solo, il resto ci mette qualche secondo.
+            questJson = Nucleo.quest(root)
+            withContext(Dispatchers.Main) { adoptQuest(questJson) }
             val t0 = System.nanoTime()
             fun ms(t: Long) = (System.nanoTime() - t) / 1_000_000
             val json = Nucleo.metriche(base, LocalDate.now().toString())
@@ -207,10 +266,11 @@ class GlanceState(private val app: Context) {
             val evJson = Nucleo.eventi(root)
             val sameData = dataPart(json) == shownJson && dataset != null
             val sameEvents = evJson == shownEvents
+            val sameQuest = questJson == shownQuest
             val ev = if (sameEvents) null else runCatching { parseEvents(evJson) }.getOrDefault(emptyList())
             val t2 = System.nanoTime()
-            if (Nucleo.aperto() && !(sameData && sameEvents)) {
-                saveCache(json, evJson)
+            if (Nucleo.aperto() && !(sameData && sameEvents && sameQuest)) {
+                saveCache(json, evJson, questJson)
                 // Dati nuovi (anche da Syncthing): il widget si allinea.
                 it.glance.app.widget.Quick.changed(app)
             }
@@ -223,6 +283,7 @@ class GlanceState(private val app: Context) {
             )
             if (!sameData) shownJson = dataPart(json)
             if (!sameEvents) shownEvents = evJson
+            shownQuest = questJson
             Triple(parsed, has && !Nucleo.aperto(), ev)
         }
         if (ds != null) dataset = ds

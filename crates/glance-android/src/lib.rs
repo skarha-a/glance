@@ -126,6 +126,19 @@ pub fn salva_grafici(root: &str, device: &str, json: &str) -> String {
     esito((|| glance_data::charts::save(&Vault::new(root), &chiave_pubblica(root)?, device, &serde_json::from_str(json)?))())
 }
 
+/// Main Quest: JSON di `glance_data::quest::Quest` (vuota se non c'è ancora), `{"error":…}` se non si legge, "" a vault bloccato.
+pub fn quest(root: &str) -> String {
+    let Some(sk) = chiave_aperta().clone() else { return String::new() };
+    match glance_data::quest::load(&Vault::new(root), &sk) {
+        Ok(q) => serde_json::to_string(&q.unwrap_or_else(glance_data::quest::Quest::new)).unwrap_or_default(),
+        Err(e) => serde_json::json!({ "error": format!("{e:#}") }).to_string(),
+    }
+}
+
+pub fn salva_quest(root: &str, device: &str, json: &str) -> String {
+    esito((|| glance_data::quest::save(&Vault::new(root), &chiave_pubblica(root)?, device, &serde_json::from_str(json)?))())
+}
+
 /// Eventi in JSON (dal più recente). Vault bloccato → "[]".
 pub fn eventi(root: &str) -> String {
     let g = chiave_aperta();
@@ -363,6 +376,8 @@ mod jni_api {
 
     stringa!(Java_it_glance_app_Nucleo_grafici, super::grafici, root);
     stringa!(Java_it_glance_app_Nucleo_salvaGrafici, super::salva_grafici, root, device, json);
+    stringa!(Java_it_glance_app_Nucleo_quest, super::quest, root);
+    stringa!(Java_it_glance_app_Nucleo_salvaQuest, super::salva_quest, root, device, json);
     stringa!(Java_it_glance_app_Nucleo_attSuoni, crate::esercizi::suoni, root);
     stringa!(Java_it_glance_app_Nucleo_attImpostazioni, crate::esercizi::impostazioni, json);
     stringa!(Java_it_glance_app_Nucleo_attAvvia, crate::esercizi::avvia, root, device, json, solo, lingua);
@@ -499,7 +514,19 @@ mod tests {
         assert!(!elimina_test(root_s, "data/tel-x/pvt/p1.glc").is_empty());
         assert_eq!(elimina_test(root_s, "data/tel-x/sonno/z1.glc"), "");
         assert_eq!(sessioni_test(root_s, "sonno"), "[]");
+        // Main Quest: vuota, scritta, riletta; un file rovinato è un errore, non una quest vuota.
+        let q: serde_json::Value = serde_json::from_str(&quest(root_s)).unwrap();
+        assert!(q["name"] == "" && q["steps"].as_array().unwrap().is_empty());
+        let doc = r#"{"format":1,"updated":5,"name":"Giro","unit":"km","steps":[{"id":"t1","name":"Roma","weight":3,"done":true,"date":"2026-11-13"}]}"#;
+        assert_eq!(salva_quest(root_s, "tel-x", doc), "");
+        assert!(!salva_quest(root_s, "tel-x", r#"{"format":1,"updated":6,"name":"x","steps":[{"name":""}]}"#).is_empty());
+        let q: serde_json::Value = serde_json::from_str(&quest(root_s)).unwrap();
+        assert!(q["steps"][0]["name"] == "Roma" && q["updated"] == 5);
+        std::fs::create_dir_all(root.join("data/pc-x/quest")).unwrap();
+        std::fs::write(root.join("data/pc-x/quest/quest.glc"), b"rotto").unwrap();
+        assert!(quest(root_s).contains("error"));
         blocca();
+        assert_eq!(quest(root_s), "");
         assert_eq!(sessioni_pvt(root_s), "[]");
         assert_eq!(salva_pvt(root_s, "tel-x", &pvt.replace(r#""id":"p1""#, r#""id":"p2""#)), "");
         assert!(d.join("glance/data/tel-x/pvt/p2.glc").is_file());

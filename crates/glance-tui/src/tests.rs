@@ -45,7 +45,9 @@ fn bench(tracker_ok: bool) -> Bench {
     let tracker = Tracker { root, device: "pc-b".into(), public_key: key };
     let prefs = Prefs { favorites: vec!["custom.clarity".into(), "custom.coffee".into(), "custom.walk".into()], chart: vec![], ..Default::default() };
     let (tx, rx) = data::spawn(dir.path().into(), None, false);
-    let app = App::new(dir.path().into(), Some(tracker), prefs, false, tx, None);
+    let mut app = App::new(dir.path().into(), Some(tracker), prefs, false, tx, None);
+    assert!(app.tab == Tab::Quest, "la prima scheda");
+    app.tab = Tab::Today;
     let mut b = Bench { app, rx, term: Terminal::new(TestBackend::new(110, 34)).unwrap(), dir };
     b.settle();
     b
@@ -563,4 +565,121 @@ fn ogni_scheda_a_ogni_misura() {
             }
         }
     }
+}
+
+#[test]
+fn quest_da_zero() {
+    let mut b = bench(true).open();
+    b.keys("m");
+    assert!(b.text().contains("prima tappa"), "{}", b.text());
+    // Le lettere delle schede, nel modulo, si scrivono.
+    b.keys("i");
+    b.keys("Il giro del mondo");
+    b.key(KeyCode::Tab);
+    b.keys("km");
+    b.key(KeyCode::Enter);
+    assert!(b.text().contains("Il giro del mondo"));
+    b.click("prima tappa");
+    b.keys("Lisbona");
+    b.key(KeyCode::Down);
+    b.keys("Europa");
+    b.key(KeyCode::Down);
+    b.key(KeyCode::Backspace);
+    b.keys("30");
+    b.key(KeyCode::Down);
+    b.keys("31/02/2020");
+    b.key(KeyCode::Enter);
+    assert!(b.app.quest.form.is_some() && b.text().contains("data non valida"));
+    (0..10).for_each(|_| b.key(KeyCode::Backspace));
+    b.key(KeyCode::Enter);
+    // La seconda nasce nella stessa colonna.
+    b.keys("n");
+    b.keys("Roma");
+    b.key(KeyCode::Enter);
+    let q = |b: &Bench| b.app.snap.as_ref().unwrap().quest.clone().unwrap();
+    assert_eq!(q(&b).steps.iter().map(|s| (s.name.as_str(), s.group.as_str(), s.weight)).collect::<Vec<_>>(), [("Lisbona", "Europa", 30.0), ("Roma", "Europa", 1.0)]);
+    b.key(KeyCode::Up);
+    b.keys(" ");
+    let s = q(&b).steps[0].clone();
+    assert!(s.done && s.date == Some(b.app.today()) && b.text().contains("30/31 km"), "{}", b.text());
+    b.keys("u");
+    assert!(!q(&b).steps[0].done);
+    b.keys(".");
+    assert!(q(&b).steps[1].name == "Lisbona" && b.app.quest.sel == 1);
+    b.key(KeyCode::Delete);
+    assert_eq!(q(&b).steps.len(), 1);
+    b.keys("u");
+    assert_eq!(q(&b).steps.len(), 2);
+    // Va e torna come testo, id a parte.
+    let mut back = crate::quest::from_text(&crate::quest::to_text(&q(&b)).unwrap()).unwrap();
+    back.updated = q(&b).updated;
+    back.steps.iter_mut().zip(q(&b).steps).for_each(|(a, b)| a.id = b.id);
+    assert_eq!(back, q(&b));
+    b.keys("l");
+    b.keys("m n");
+    assert!(b.app.snap.as_ref().unwrap().quest.is_none() && b.app.quest.form.is_none() && !b.text().contains("Lisbona"));
+}
+
+#[test]
+fn quest_a_ogni_misura() {
+    let mut b = bench(true).open();
+    let today = b.app.today();
+    let steps = (0..60).map(|i| glance_data::quest::Step {
+        id: format!("t{i}"), name: format!("Tappa numero {i}"), group: format!("Parte {}", i / 10), weight: (i % 7) as f64, done: i % 3 == 0,
+        date: match i % 3 { 0 => Some(crate::series::back(today, i * 30)), 1 if i > 40 => Some(crate::series::back(today, -i)), _ => None }, result: "28".into(),
+    }).collect();
+    b.app.save_quest(glance_data::quest::Quest { name: "Prova".into(), unit: "pt".into(), steps, ..glance_data::quest::Quest::new() });
+    b.settle();
+    b.keys("m");
+    for (w, h) in [(66, 16), (67, 17), (79, 24), (110, 34), (250, 70)] {
+        b.term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        b.app.quest.sel = 0;
+        b.draw();
+        for c in [KeyCode::Right, KeyCode::End, KeyCode::Right, KeyCode::Down, KeyCode::Right, KeyCode::Home, KeyCode::Down] {
+            b.key(c);
+            // Quella scelta si vede sempre: nella sua colonna, in fondo e, se la finestra non è minuscola, sulla linea.
+            let sel = b.app.quest.sel;
+            let name = format!("Tappa numero {sel}");
+            assert!(b.text().matches(&name).count() >= 2, "{w}x{h} {name}\n{}", b.text());
+            let spots = b.app.hits.iter().filter(|h| h.1 == Act::Quest(crate::quest::QAct::Pick(sel))).count();
+            assert!(spots >= if h >= 24 { 2 } else { 1 }, "{w}x{h}\n{}", b.text());
+        }
+        b.key(KeyCode::Enter);
+        assert!(b.text().contains("Salva (invio)"));
+        b.key(KeyCode::Esc);
+    }
+    // Quando si rilegge da capo si parte dalla prossima; le fatte non si spostano, quelle da fare sì ma non prima delle fatte.
+    b.keys("l");
+    b.keys("p");
+    let mut b = b.open();
+    b.draw();
+    assert!(b.app.quest.sel == 1 && b.text().contains("prossima fermata: Tappa numero 1"), "{}", b.text());
+    let names = |b: &Bench| b.app.snap.as_ref().unwrap().quest.as_ref().unwrap().steps.iter().take(3).map(|s| s.name.clone()).collect::<Vec<_>>();
+    let before = names(&b);
+    b.keys(",");
+    assert_eq!(names(&b), before);
+    b.keys(".");
+    assert!(b.app.quest.sel == 2 && b.text().contains("prossima fermata: Tappa numero 2"), "{}", b.text());
+    // Clic su una fermata della linea.
+    b.click("◉");
+    assert_eq!(b.app.quest.sel, 1);
+}
+
+#[test]
+fn quest_cambiata_intanto_dal_telefono() {
+    let mut b = bench(true).open();
+    b.keys("mn");
+    b.keys("Qui");
+    b.key(KeyCode::Enter);
+    let q = |b: &Bench| b.app.snap.as_ref().unwrap().quest.clone().unwrap();
+    // Il telefono aggiunge una tappa: la dashboard non l'ha ancora vista.
+    let mut phone = q(&b);
+    phone.updated += 1000;
+    phone.steps.push(glance_data::quest::Step { id: "t2".into(), name: "Dal telefono".into(), ..phone.steps[0].clone() });
+    let v = Vault::new(b.dir.path().join("glance"));
+    glance_data::quest::save(&v, &v.public_key().unwrap(), "tel-a", &phone).unwrap();
+    b.keys(" ");
+    assert!(b.text().contains("riprova") && q(&b) == phone, "{}", b.text());
+    b.keys(" ");
+    assert!(q(&b).steps[0].done && q(&b).steps.len() == 2);
 }

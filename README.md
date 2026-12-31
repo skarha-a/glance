@@ -33,6 +33,27 @@ larger.
 
 ### Terminal
 
+**Main Quest**, the first tab: your main goal, whatever it is, as a timeline. Exams, chapters, levels: each step has a name and, if you want, a column
+("Year 1"), a weight (credits, km, pages), a date and a result. You see how far you are and all the columns; the selected one is also drawn as a metro line, with
+a stop for each step and the next one highlighted. Put the stops still to do in the order you want. On the
+phone it is the first tab too: tap a stop to edit it, long-press and drag to reorder. Steps can be written in the tab, or
+many at once in a file: `glance quest export > quest.toml`, edit it, `glance quest import quest.toml --replace`.
+
+```toml
+name = "Become an astronomer"
+unit = "credits"
+
+[[steps]]
+name = "Calculus"
+group = "Year 1"
+weight = 9
+done = true
+date = "2025-07-28"   # done on, or planned for
+result = "27"
+```
+
+![Main Quest: progress on top, the second year drawn as a metro line with four stops, and below the columns of the three years](docs/screenshots/terminal-quest.webp)
+
 **Overview**: your graphs, today's numbers and the events of the diary:
 
 ![Overview: on the left boxes with today's values, on the right the graph of study time and mental clarity over 90 days](docs/screenshots/terminal-overview.webp)
@@ -44,6 +65,8 @@ larger.
 | ![Settings of the attention training and list of the sound categories](docs/screenshots/terminal-exercises.webp) | ![Map of the sounds in front of the listener: birds and bells up high, dogs and footsteps down low](docs/screenshots/terminal-map.webp) |
 
 ### Android
+
+Taken before Main Quest: the bar at the bottom now starts with it, and has no "+".
 
 | Graphs | Exercises | Slow breathing | Values |
 |---|---|---|---|
@@ -117,8 +140,10 @@ Use `glance boot` only if the system disk is encrypted: the key is stored on it.
 
 | Key | |
 |---|---|
-| `o` `g` `v` `d` `e`, `tab` | Overview, Graphs, Values, Diary, Exercises |
+| `m` `o` `g` `v` `d` `e`, `tab` | Main Quest, Overview, Graphs, Values, Diary, Exercises |
 | `+` `-` | longer / shorter period |
+| arrows, `space`, `enter` (Main Quest) | pick a step, mark it done, edit it |
+| `n`, `del`, `,` `.`, `u`, `i` (Main Quest) | new step, delete, move, undo, name and unit |
 | `g` or `enter` (Overview) | edit the selected graph: `space` adds or removes a value |
 | `n`, `t`, `del` (Overview, Graphs) | new graph, rename, delete; with the graphs synced, on the phone too |
 | `/`, `f`, `c` (Graphs) | search, show in Overview, clear |

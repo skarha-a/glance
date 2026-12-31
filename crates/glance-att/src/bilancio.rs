@@ -41,9 +41,9 @@ pub enum Role {
 /// Quanto la musica sta sopra il livello che basterebbe a riconoscerla (4 dB, in potenza).
 const MUSIC: f32 = 2.5;
 /// Rapporto fra una voce e tutto il resto, in dB, pesato sulle frequenze che servono a capire le parole. Così l'indice
-/// d'intelligibilità (ANSI S3.5), contando l'orecchio migliore, è circa 0,3: si seguono le frasi. Più in alto coprirebbero
-/// gli altri suoni; con tre voci o più ognuna si accontenta di meno.
-const SPEECH: f32 = -7.5;
+/// d'intelligibilità (ANSI S3.5), contando l'orecchio migliore, è circa 0,5 con 7 suoni; a −7,5
+/// (0,38) la voce si riconosceva ma le parole no. Più in alto coprirebbe gli altri suoni; con tre voci o più ognuna si accontenta di meno.
+const SPEECH: f32 = -3.5;
 const CROWD: f32 = -11.0;
 
 /// Di quanti dB il volume sentito può stare sopra e sotto quello di mezzo; i continui (presenti oltre l'80% del tempo) di più.
@@ -53,6 +53,9 @@ const BRIEF: f32 = 4.0;
 const BELOW: f32 = 1.0;
 const BELOW_STEADY: f32 = 5.0;
 const STEADY: f32 = 0.8;
+/// Con una voce, che copre proprio le loro frequenze, i suoni a intermittenza (abbai, versi, colpi) salgono di tanti dB:
+/// per intero se ci sono meno del 40% del tempo, per niente oltre il 60%.
+const OVER_VOICE: f32 = 5.0;
 
 /// Peso di ogni banda per capire le parole (somma 1).
 fn words() -> Bands {
@@ -239,7 +242,8 @@ pub fn balance(p: &[Profile], roles: &[Role]) -> Vec<Bands> {
             let now = loudness(&p[i], g);
             let low = if p[i].active > STEADY { BELOW_STEADY } else { BELOW };
             let high = ABOVE + BRIEF * ((0.15 - p[i].active) / 0.1).clamp(0.0, 1.0);
-            let k = 10f32.powf((now.clamp(mid - low, mid + high) - now) / 10.0);
+            let up = if roles.contains(&Role::Voice) && roles[i] == Role::Sound { OVER_VOICE * ((0.6 - p[i].active) / 0.2).clamp(0.0, 1.0) } else { 0.0 };
+            let k = 10f32.powf((now.clamp(mid - low, mid + high) + up - now) / 10.0);
             *g = g.map(|v| v * k);
         }
     }
@@ -326,6 +330,24 @@ mod tests {
         let short = &l[..4];
         let gap = short.iter().copied().fold(f32::MIN, f32::max) - short.iter().copied().fold(f32::MAX, f32::min);
         assert!(gap <= ABOVE + BELOW + 0.1, "{l:?}");
+    }
+
+    /// Un cane che abbaia ogni tanto non si perde sotto un podcast.
+    #[test]
+    fn con_una_voce_i_versi_brevi_salgono() {
+        let n = RATE as usize * 6;
+        let mut bark = noise(1, n, 0.2);
+        bark.iter_mut().enumerate().for_each(|(i, v)| if (i as f32 / RATE).fract() > 0.3 { *v = 0.0 });
+        let mut all = vec![Profile::new(&bark)];
+        all.extend((2..7).map(|k| Profile::new(&noise(k * 77, n, 0.2))));
+        let gap = |last: Role| {
+            let mut roles = [Role::Sound; 6];
+            roles[5] = last;
+            let g = balance(&all, &roles);
+            loudness(&all[0], &g[0]) - loudness(&all[1], &g[1])
+        };
+        let up = gap(Role::Voice) - gap(Role::Sound);
+        assert!((up - OVER_VOICE).abs() < 1.5, "{up} dB");
     }
 
     #[test]

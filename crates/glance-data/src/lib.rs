@@ -14,6 +14,7 @@ pub mod macrofalco;
 pub mod onda;
 pub mod pc;
 pub mod pvt;
+pub mod quest;
 pub mod unlocks;
 
 use chrono::NaiveDate;

@@ -153,6 +153,9 @@ pub fn level_name(i: usize) -> &'static str {
 pub const MAX_SOUNDS: usize = 20;
 pub const MAX_BOOST: u32 = 12;
 
+/// Categorie che nella stessa sessione non si distinguono: versi acuti e continui, sulle stesse frequenze.
+const ALIKE: [[&str; 2]; 1] = [["grilli", "cicale"]];
+
 impl Settings {
     pub fn level(&self) -> Option<usize> {
         LEVELS.iter().position(|l| (l.0, l.1, l.2) == (self.sounds, self.hold, self.switch))
@@ -195,6 +198,14 @@ impl Settings {
         rng.shuffle(&mut fixed);
         rng.shuffle(&mut free);
         fixed.extend(free);
+        // Di due categorie che si confondono entra solo la prima estratta, a meno che non siano volute tutte e due.
+        let mut seen: Vec<&str> = vec![];
+        fixed.retain(|i| {
+            let id = cats[*i].id.as_str();
+            let twin = ALIKE.iter().any(|a| a.contains(&id) && a.iter().any(|b| *b != id && seen.contains(b)));
+            seen.push(id);
+            !twin || self.always.contains(&cats[*i].id)
+        });
         fixed.truncate(self.sounds);
         rng.shuffle(&mut fixed);
         fixed
@@ -490,5 +501,22 @@ mod tests {
         assert_eq!(seen.len(), 8, "prima o poi escono tutte");
         s.sounds = 14;
         assert_eq!(s.choose(&cats, &mut Rng::new(1)).len(), 8, "più suoni richiesti di quelli che ci sono");
+    }
+
+    #[test]
+    fn grilli_e_cicale_mai_insieme() {
+        let cats: Vec<Category> = ["cani", "cicale", "grilli", "rane", "treno"].map(|c| Category { id: c.into(), files: vec![], kinds: vec![] }).into();
+        let mut s = Settings { sounds: 4, ..Default::default() };
+        let mut seen = std::collections::HashSet::new();
+        for seed in 1..100 {
+            let v = s.choose(&cats, &mut Rng::new(seed * 7919));
+            assert_eq!(v.len(), 4);
+            assert!(!(v.contains(&1) && v.contains(&2)));
+            seen.extend(v);
+        }
+        assert_eq!(seen.len(), 5, "ma una volta l'una e una volta l'altra");
+        s.always = vec!["grilli".into(), "cicale".into()];
+        assert_eq!(s.choose(&cats, &mut Rng::new(1)).len(), 4);
+        assert!([1, 2].iter().all(|i| s.choose(&cats, &mut Rng::new(1)).contains(i)), "volute tutte e due");
     }
 }
